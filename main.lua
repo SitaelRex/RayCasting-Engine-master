@@ -87,13 +87,13 @@ shader:send("u_mapSize", { mapW, mapH })
 shader:send("u_gridSize", gridSize)
 shader:send("u_texSize", textureSize)
 shader:send("u_atlasSize", { atlasW, atlasH })
-shader:send("u_screenSize", { WINDOW_W, WINDOW_H})
+--shader:send("u_screenSize", { WINDOW_W/8, WINDOW_H/8})
 
 -- Функция масштабирования окна (как в исходном main.lua)
 local function scaleWindow(factor)
 	lw.setMode(BASE_W * factor, BASE_H * factor, { fullscreen = fullScreen })
 	-- Обновляем uniform размеров экрана, так как окно изменилось
-	shader:send("u_screenSize", { lg.getWidth(), lg.getHeight() })
+	--shader:send("u_screenSize", { lg.getWidth(), lg.getHeight() })
 end
 
 function love.update(dt)
@@ -222,11 +222,22 @@ local function drawMap()
 	lg.line(px, py, px + dx, py + dy)
 end
 
+
+whiteTex = love.graphics.newImage(love.image.newImageData(1, 1))
+whiteTex:setFilter("nearest", "nearest")
+-- Белый цвет по умолчанию, но для уверенности:
+--whiteTex:getData():setPixel(0,0, 1,1,1,1)
+
 function love.draw()
 	-- 3D-вид через шейдер
-	lg.setShader(shader)
-	lg.rectangle("fill", 0, 0, lg.getWidth(), lg.getHeight())
-	lg.setShader()
+	  local w, h = love.graphics.getDimensions()  -- или размер вашего прямоугольника
+   -- shader:send("u_screenSize", {w, h})
+    love.graphics.setShader(shader)
+    --love.graphics.rectangle("fill", 0, 0, w, h)
+	--lg.scale(160,160)
+	love.graphics.draw(whiteTex, 0, 0, 0, w, h)
+
+    love.graphics.setShader()
 
 	-- Карта поверх, если включена
 	if showMap then

@@ -6,21 +6,14 @@ extern vec2 u_mapSize;
 extern float u_gridSize;
 extern float u_texSize;
 extern vec2 u_atlasSize;
-extern vec2 u_screenSize;
 extern vec2 u_playerPos;
 extern float u_playerRot;
 extern bool u_showFloor;
 
 const float PI = 3.14159265358979323846;
-const float RAD_DEG = 0.00174533 / 1.2; // 60° FOV для 640px
-const float RAY_OFFSET = 320.0;
-
-const float bayer[16] = float[](
-        0.0 / 16.0, 8.0 / 16.0, 2.0 / 16.0, 10.0 / 16.0,
-        12.0 / 16.0, 4.0 / 16.0, 14.0 / 16.0, 6.0 / 16.0,
-        3.0 / 16.0, 11.0 / 16.0, 1.0 / 16.0, 9.0 / 16.0,
-        15.0 / 16.0, 7.0 / 16.0, 13.0 / 16.0, 5.0 / 16.0
-    );
+const float FOV = 1.0472; // 60°
+const float VIRTUAL_W = 640.0 / 5.; // виртуальная ширина (кол-во лучей)
+const float VIRTUAL_H = 480.0 / 5.; // виртуальная высота
 
 float getWallID(ivec2 cell) {
     if (cell.x < 0 || cell.y < 0 || cell.x >= int(u_mapSize.x) || cell.y >= int(u_mapSize.y)) return 0.0;
@@ -48,23 +41,27 @@ vec4 position(mat4 transform_projection, vec4 vertex_position) {
 }
 
 vec4 effect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
-    float x = screenCoord.x;
-    float y = screenCoord.y;
+    // Определяем, в каком виртуальном пикселе мы находимся
+    float vx = floor(texCoord.x * VIRTUAL_W);
+    float vy = floor(texCoord.y * VIRTUAL_H);
+    // Центр виртуального пикселя (для текстурных координат пола/потолка)
+    float x = vx + 0.5;
+    float y = vy + 0.5;
 
-    // Направление луча
-    float rayAngleRad = radians(u_playerRot) - RAD_DEG * RAY_OFFSET + RAD_DEG * x;
+    // Угол луча: от -FOV/2 до +FOV/2, номер луча = vx
+    float t = vx / VIRTUAL_W; // от 0 до 1
+    float rayAngleRad = radians(u_playerRot) - FOV / 2.0 + t * FOV;
     if (rayAngleRad < 0.0) rayAngleRad += 2.0 * PI;
     if (rayAngleRad >= 2.0 * PI) rayAngleRad -= 2.0 * PI;
     vec2 rayDir = vec2(cos(rayAngleRad), sin(rayAngleRad));
     vec2 pos = u_playerPos;
 
-    // Начальная ячейка
+    // DDA (стандартный алгоритм)
     ivec2 mapPos = ivec2(floor(pos / u_gridSize));
     ivec2 step;
     vec2 sideDist;
     vec2 deltaDist = vec2(abs(1.0 / rayDir.x), abs(1.0 / rayDir.y)) * u_gridSize;
 
-    // Расчёт step и sideDist
     if (rayDir.x < 0.0) {
         step.x = -1;
         sideDist.x = (pos.x - float(mapPos.x) * u_gridSize) * deltaDist.x / u_gridSize;
@@ -80,8 +77,7 @@ vec4 effect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
         sideDist.y = (float(mapPos.y + 1) * u_gridSize - pos.y) * deltaDist.y / u_gridSize;
     }
 
-    // DDA
-    int side = 0; // 0 - X, 1 - Y
+    int side = 0;
     float wallID = 0.0;
     const int maxSteps = 64;
     for (int i = 0; i < maxSteps; i++) {
@@ -98,20 +94,20 @@ vec4 effect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
         if (wallID > 0.0) break;
     }
 
-    // Если стены нет (небо / пол)
+    // Если стены нет — небо/пол
     if (wallID == 0.0) {
         if (!u_showFloor)
-            return (y < u_screenSize.y * 0.5) ? vec4(0.2, 0.2, 0.2, 1.0) : vec4(0.3, 0.3, 0.3, 1.0);
+            return (y < VIRTUAL_H * 0.5) ? vec4(0.2, 0.2, 0.2, 1.0) : vec4(0.3, 0.3, 0.3, 1.0);
         else {
-            float distY = (y < u_screenSize.y * 0.5) ? (u_screenSize.y * 0.5 - y) : (y - u_screenSize.y * 0.5);
+            float distY = (y < VIRTUAL_H * 0.5) ? (VIRTUAL_H * 0.5 - y) : (y - VIRTUAL_H * 0.5);
             if (distY < 0.001) return vec4(0, 0, 0, 1);
             float lineCorrection = radians(u_playerRot) - rayAngleRad;
             if (lineCorrection < -PI) lineCorrection += 2.0 * PI;
             if (lineCorrection > PI) lineCorrection -= 2.0 * PI;
-            float texX = pos.x + rayDir.x * (u_screenSize.y * 0.5) * u_texSize / distY / cos(lineCorrection) - 0.5;
-            float texY = pos.y + rayDir.y * (u_screenSize.y * 0.5) * u_texSize / distY / cos(lineCorrection);
+            float texX = pos.x + rayDir.x * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection) - 0.5;
+            float texY = pos.y + rayDir.y * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection);
             ivec2 cell = ivec2(floor(vec2(texX, texY) / u_gridSize));
-            float id = (y < u_screenSize.y * 0.5) ? getCeilID(cell) : getFloorID(cell);
+            float id = (y < VIRTUAL_H * 0.5) ? getCeilID(cell) : getFloorID(cell);
             if (id > 0.0) {
                 float tx = fract(texX / u_texSize);
                 float ty = fract(texY / u_texSize);
@@ -128,26 +124,24 @@ vec4 effect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
     else distRaw = (sideDist.y - deltaDist.y);
     vec2 hitPoint = pos + rayDir * distRaw;
 
-    // Коррекция рыбьего глаза
     float lineCorrection = radians(u_playerRot) - rayAngleRad;
     if (lineCorrection < -PI) lineCorrection += 2.0 * PI;
     if (lineCorrection > PI) lineCorrection -= 2.0 * PI;
     float correctDist = distRaw * cos(lineCorrection);
 
-    float lineHeight = (u_gridSize * u_screenSize.y) / correctDist;
-    float lineOffset = (u_screenSize.y - lineHeight) * 0.5;
+    float lineHeight = (u_gridSize * VIRTUAL_H) / correctDist;
+    float lineOffset = (VIRTUAL_H - lineHeight) * 0.5;
 
-    // Пол/потолок (если пиксель выше/ниже стены)
     if (y < lineOffset || y > lineOffset + lineHeight) {
         if (!u_showFloor)
-            return (y < u_screenSize.y * 0.5) ? vec4(0.2, 0.2, 0.2, 1.0) : vec4(0.3, 0.3, 0.3, 1.0);
+            return (y < VIRTUAL_H * 0.5) ? vec4(0.2, 0.2, 0.2, 1.0) : vec4(0.3, 0.3, 0.3, 1.0);
         else {
-            float distY = (y < u_screenSize.y * 0.5) ? (u_screenSize.y * 0.5 - y) : (y - u_screenSize.y * 0.5);
+            float distY = (y < VIRTUAL_H * 0.5) ? (VIRTUAL_H * 0.5 - y) : (y - VIRTUAL_H * 0.5);
             if (distY < 0.001) return vec4(0, 0, 0, 1);
-            float texX = pos.x + rayDir.x * (u_screenSize.y * 0.5) * u_texSize / distY / cos(lineCorrection) - 0.5;
-            float texY = pos.y + rayDir.y * (u_screenSize.y * 0.5) * u_texSize / distY / cos(lineCorrection);
+            float texX = pos.x + rayDir.x * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection) - 0.5;
+            float texY = pos.y + rayDir.y * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection);
             ivec2 cell = ivec2(floor(vec2(texX, texY) / u_gridSize));
-            float id = (y < u_screenSize.y * 0.5) ? getCeilID(cell) : getFloorID(cell);
+            float id = (y < VIRTUAL_H * 0.5) ? getCeilID(cell) : getFloorID(cell);
             if (id > 0.0) {
                 float tx = fract(texX / u_texSize);
                 float ty = fract(texY / u_texSize);
@@ -158,14 +152,14 @@ vec4 effect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
         }
     }
 
-    // Текстурные координаты стены
+    // Текстура стены
     float textureX;
     float wallShade = 1.0;
-    if (side == 0) { // вертикальная стена (удар по X)
+    if (side == 0) {
         textureX = fract(hitPoint.y / u_texSize);
         if (rayDir.x > 0.0) textureX = 1.0 - textureX;
         wallShade = 0.5;
-    } else { // горизонтальная стена (удар по Y)
+    } else {
         textureX = fract(hitPoint.x / u_texSize);
         if (rayDir.y < 0.0) textureX = 1.0 - textureX;
         wallShade = 1.0;
