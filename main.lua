@@ -1,11 +1,7 @@
 local lg = love.graphics
 local lk = love.keyboard
-local lw = love.window
+--local lw = love.window
 
-local WINDOW_W = 640
-local WINDOW_H = 480
-local BASE_W = 320 -- для масштабирования
-local BASE_H = 200
 
 -- Параметры игрока
 player = {
@@ -27,7 +23,7 @@ showFloor = true
 
 -- Масштабирование и фулскрин
 scaleFactor = 4
-fullScreen = false
+fullScreen = true
 
 require("Game/levels")
 if not levelData then
@@ -87,14 +83,16 @@ shader:send("u_mapSize", { mapW, mapH })
 shader:send("u_gridSize", gridSize)
 shader:send("u_texSize", textureSize)
 shader:send("u_atlasSize", { atlasW, atlasH })
+local palette = {
+    {0, 0, 0},
+    { 0.33, 0.33,  0.33},
+    {0.66, 0.66, 0.66},
+    {1, 1, 1}
+}
+shader:send("u_palette", palette[1], palette[2], palette[3], palette[4], palette[5], palette[6], palette[7], palette[8], palette[9], palette[10], palette[11], palette[12], palette[1], palette[2], palette[3], palette[4], palette[5], palette[6], palette[7], palette[8], palette[9], palette[10], palette[11], palette[12])
 --shader:send("u_screenSize", { WINDOW_W/8, WINDOW_H/8})
 
--- Функция масштабирования окна (как в исходном main.lua)
-local function scaleWindow(factor)
-	lw.setMode(BASE_W * factor, BASE_H * factor, { fullscreen = fullScreen })
-	-- Обновляем uniform размеров экрана, так как окно изменилось
-	--shader:send("u_screenSize", { lg.getWidth(), lg.getHeight() })
-end
+
 
 function love.update(dt)
 	-- Движение (WASD)
@@ -168,20 +166,7 @@ function love.update(dt)
 	end
 
 	-- Масштабирование и полноэкранный режим (как в исходном main.lua)
-	if pressedKey == "pageup" then
-		if scaleFactor < 6 and not lw.getFullscreen() then
-			scaleFactor = scaleFactor + 1
-			scaleWindow(scaleFactor)
-		end
-		pressedKey = ""
-	end
-	if pressedKey == "pagedown" then
-		if scaleFactor > 1 and not lw.getFullscreen() then
-			scaleFactor = scaleFactor - 1
-			scaleWindow(scaleFactor)
-		end
-		pressedKey = ""
-	end
+	
 	if lk.isDown("ralt", "lalt") and pressedKey == "return" then
 		fullScreen = not fullScreen
 		if fullScreen then

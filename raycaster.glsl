@@ -9,11 +9,33 @@ extern vec2 u_atlasSize;
 extern vec2 u_playerPos;
 extern float u_playerRot;
 extern bool u_showFloor;
+extern vec3 u_palette[4]; // массив из 4 цветов
+
+vec3 quantize4(vec3 color) {
+    float bestDist = 1e6;
+    vec3 bestColor = vec3(0.0);
+    for (int i = 0; i < 4; i++) {
+        float d = length(color - u_palette[i]);
+        if (d < bestDist) {
+            bestDist = d;
+            bestColor = u_palette[i];
+        }
+    }
+    return bestColor;
+}
 
 const float PI = 3.14159265358979323846;
-const float FOV = 1.0472; // 60°
-const float VIRTUAL_W = 640.0 / 5.; // виртуальная ширина (кол-во лучей)
-const float VIRTUAL_H = 480.0 / 5.; // виртуальная высота
+const float FOV = 1.0472;
+const float VIRTUAL_W = 640.0 / 2.;
+const float VIRTUAL_H = 480.0 / 2.;
+const float PLAYER_HEIGHT = 32.0;
+
+const float bayer[16] = float[](
+        0.0 / 16.0, 8.0 / 16.0, 2.0 / 16.0, 10.0 / 16.0,
+        12.0 / 16.0, 4.0 / 16.0, 14.0 / 16.0, 6.0 / 16.0,
+        3.0 / 16.0, 11.0 / 16.0, 1.0 / 16.0, 9.0 / 16.0,
+        15.0 / 16.0, 7.0 / 16.0, 13.0 / 16.0, 5.0 / 16.0
+    );
 
 float getWallID(ivec2 cell) {
     if (cell.x < 0 || cell.y < 0 || cell.x >= int(u_mapSize.x) || cell.y >= int(u_mapSize.y)) return 0.0;
@@ -36,27 +58,48 @@ vec4 sampleAtlas(float id, float texX, float texY) {
     return Texel(u_atlas, coord);
 }
 
+float getDistanceToPoint(vec2 worldPoint, vec2 playerPos) {
+    return length(worldPoint - playerPos);
+}
+
+// Дизеринг с матрицей Байера и уменьшением глубины цвета
+vec3 dither(vec3 color, float dist, vec2 pixCoord) {
+    float maxDist = 800.0;
+    float strength = clamp(dist / maxDist, 0.0, 1.0);
+    int levels = int(mix(256.0, 4.0, strength));
+    if (levels >= 256) return color;
+
+    int x = int(mod(pixCoord.x, 4.0));
+    int y = int(mod(pixCoord.y, 4.0));
+    float bayerValue = bayer[y * 4 + x];
+    float threshold = bayerValue / float(levels);
+
+    vec3 quantized = floor(color * float(levels) + threshold) / float(levels);
+
+    // Затемнение: чем выше bayerValue и сила дизеринга, тем темнее
+    float darken = 1. - strength * bayerValue * 1.6;
+    quantized *= darken;
+
+    return quantized;
+}
+
 vec4 position(mat4 transform_projection, vec4 vertex_position) {
     return transform_projection * vertex_position;
 }
 
 vec4 effect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
-    // Определяем, в каком виртуальном пикселе мы находимся
     float vx = floor(texCoord.x * VIRTUAL_W);
     float vy = floor(texCoord.y * VIRTUAL_H);
-    // Центр виртуального пикселя (для текстурных координат пола/потолка)
     float x = vx + 0.5;
     float y = vy + 0.5;
 
-    // Угол луча: от -FOV/2 до +FOV/2, номер луча = vx
-    float t = vx / VIRTUAL_W; // от 0 до 1
+    float t = vx / VIRTUAL_W;
     float rayAngleRad = radians(u_playerRot) - FOV / 2.0 + t * FOV;
     if (rayAngleRad < 0.0) rayAngleRad += 2.0 * PI;
     if (rayAngleRad >= 2.0 * PI) rayAngleRad -= 2.0 * PI;
     vec2 rayDir = vec2(cos(rayAngleRad), sin(rayAngleRad));
     vec2 pos = u_playerPos;
 
-    // DDA (стандартный алгоритм)
     ivec2 mapPos = ivec2(floor(pos / u_gridSize));
     ivec2 step;
     vec2 sideDist;
@@ -94,31 +137,38 @@ vec4 effect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
         if (wallID > 0.0) break;
     }
 
-    // Если стены нет — небо/пол
+    // ---- Функции для пола/потолка ----
     if (wallID == 0.0) {
-        if (!u_showFloor)
-            return (y < VIRTUAL_H * 0.5) ? vec4(0.2, 0.2, 0.2, 1.0) : vec4(0.3, 0.3, 0.3, 1.0);
-        else {
+        vec3 finalColor;
+        float worldDist = 2000.0;
+        if (!u_showFloor) {
+            finalColor = (y < VIRTUAL_H * 0.5) ? vec3(0.2, 0.2, 0.2) : vec3(0.3, 0.3, 0.3);
+        } else {
             float distY = (y < VIRTUAL_H * 0.5) ? (VIRTUAL_H * 0.5 - y) : (y - VIRTUAL_H * 0.5);
-            if (distY < 0.001) return vec4(0, 0, 0, 1);
-            float lineCorrection = radians(u_playerRot) - rayAngleRad;
-            if (lineCorrection < -PI) lineCorrection += 2.0 * PI;
-            if (lineCorrection > PI) lineCorrection -= 2.0 * PI;
-            float texX = pos.x + rayDir.x * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection) - 0.5;
-            float texY = pos.y + rayDir.y * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection);
-            ivec2 cell = ivec2(floor(vec2(texX, texY) / u_gridSize));
-            float id = (y < VIRTUAL_H * 0.5) ? getCeilID(cell) : getFloorID(cell);
-            if (id > 0.0) {
-                float tx = fract(texX / u_texSize);
-                float ty = fract(texY / u_texSize);
-                return sampleAtlas(id, tx, ty);
-            } else {
-                return vec4(0.2, 0.2, 0.2, 1.0);
+            if (distY < 0.001) finalColor = vec3(0, 0, 0);
+            else {
+                float lineCorrection = radians(u_playerRot) - rayAngleRad;
+                if (lineCorrection < -PI) lineCorrection += 2.0 * PI;
+                if (lineCorrection > PI) lineCorrection -= 2.0 * PI;
+                float texX_world = pos.x + rayDir.x * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection) - 0.5;
+                float texY_world = pos.y + rayDir.y * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection);
+                ivec2 cell = ivec2(floor(vec2(texX_world, texY_world) / u_gridSize));
+                float id = (y < VIRTUAL_H * 0.5) ? getCeilID(cell) : getFloorID(cell);
+                if (id > 0.0) {
+                    float tx = fract(texX_world / u_texSize);
+                    float ty = fract(texY_world / u_texSize);
+                    finalColor = sampleAtlas(id, tx, ty).rgb;
+                    worldDist = getDistanceToPoint(vec2(texX_world, texY_world), pos);
+                } else {
+                    finalColor = vec3(0.2, 0.2, 0.2);
+                }
             }
         }
+        finalColor = dither(finalColor, worldDist, vec2(vx, vy));
+        finalColor = quantize4(finalColor);
+        return vec4(finalColor, 1.0);
     }
 
-    // Расстояние до стены
     float distRaw;
     if (side == 0) distRaw = (sideDist.x - deltaDist.x);
     else distRaw = (sideDist.y - deltaDist.y);
@@ -133,26 +183,36 @@ vec4 effect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
     float lineOffset = (VIRTUAL_H - lineHeight) * 0.5;
 
     if (y < lineOffset || y > lineOffset + lineHeight) {
-        if (!u_showFloor)
-            return (y < VIRTUAL_H * 0.5) ? vec4(0.2, 0.2, 0.2, 1.0) : vec4(0.3, 0.3, 0.3, 1.0);
-        else {
+        vec3 finalColor;
+        float worldDist = 2000.0;
+        if (!u_showFloor) {
+            finalColor = (y < VIRTUAL_H * 0.5) ? vec3(0.2, 0.2, 0.2) : vec3(0.3, 0.3, 0.3);
+        } else {
             float distY = (y < VIRTUAL_H * 0.5) ? (VIRTUAL_H * 0.5 - y) : (y - VIRTUAL_H * 0.5);
-            if (distY < 0.001) return vec4(0, 0, 0, 1);
-            float texX = pos.x + rayDir.x * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection) - 0.5;
-            float texY = pos.y + rayDir.y * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection);
-            ivec2 cell = ivec2(floor(vec2(texX, texY) / u_gridSize));
-            float id = (y < VIRTUAL_H * 0.5) ? getCeilID(cell) : getFloorID(cell);
-            if (id > 0.0) {
-                float tx = fract(texX / u_texSize);
-                float ty = fract(texY / u_texSize);
-                return sampleAtlas(id, tx, ty);
-            } else {
-                return vec4(0.2, 0.2, 0.2, 1.0);
+            if (distY < 0.001) finalColor = vec3(0, 0, 0);
+            else {
+                float lineCorrection2 = radians(u_playerRot) - rayAngleRad;
+                if (lineCorrection2 < -PI) lineCorrection2 += 2.0 * PI;
+                if (lineCorrection2 > PI) lineCorrection2 -= 2.0 * PI;
+                float texX_world = pos.x + rayDir.x * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection2) - 0.5;
+                float texY_world = pos.y + rayDir.y * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection2);
+                ivec2 cell = ivec2(floor(vec2(texX_world, texY_world) / u_gridSize));
+                float id = (y < VIRTUAL_H * 0.5) ? getCeilID(cell) : getFloorID(cell);
+                if (id > 0.0) {
+                    float tx = fract(texX_world / u_texSize);
+                    float ty = fract(texY_world / u_texSize);
+                    finalColor = sampleAtlas(id, tx, ty).rgb;
+                    worldDist = getDistanceToPoint(vec2(texX_world, texY_world), pos);
+                } else {
+                    finalColor = vec3(0.2, 0.2, 0.2);
+                }
             }
         }
+        finalColor = dither(finalColor, worldDist, vec2(vx, vy));
+        finalColor = quantize4(finalColor);
+        return vec4(finalColor, 1.0);
     }
 
-    // Текстура стены
     float textureX;
     float wallShade = 1.0;
     if (side == 0) {
@@ -164,9 +224,11 @@ vec4 effect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
         if (rayDir.y < 0.0) textureX = 1.0 - textureX;
         wallShade = 1.0;
     }
-    float textureY = (y - lineOffset) / lineHeight;
 
-    vec4 col = sampleAtlas(wallID, textureX, textureY);
-    col.rgb *= wallShade;
-    return col;
+    wallShade = 1.;
+    float textureY = (y - lineOffset) / lineHeight;
+    vec3 wallColor = sampleAtlas(wallID, textureX, textureY).rgb * wallShade;
+    vec3 finalColor = dither(wallColor, correctDist, vec2(vx, vy));
+    finalColor = quantize4(finalColor);
+    return vec4(finalColor, 1.0);
 }

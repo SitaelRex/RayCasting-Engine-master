@@ -1,6 +1,6 @@
 function love.conf(t)
 
-	t.window.width = 640
+	t.window.width = 840
 	t.window.height = 480
 	
 	t.window.title = "Game Name"
@@ -9,6 +9,6 @@ function love.conf(t)
 	--t.window.borderless = false
 	--t.window.resizable = false
 	t.window.fullscreen = false --Change to make fullscreen
-	--t.window.fullscreentype = "desktop" --Change for mobile builds
+	t.window.fullscreentype = "desktop" --Change for mobile builds
 
 end
