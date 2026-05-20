@@ -226,6 +226,8 @@ vec4 effect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
         wallShade = 1.0;
     }
 
+    textureX = 1. - textureX;
+
     wallShade = 1.;
     float textureY = (y - lineOffset) / lineHeight;
     vec3 wallColor = sampleAtlas(wallID, textureX, textureY).rgb * wallShade;

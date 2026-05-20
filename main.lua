@@ -142,7 +142,7 @@ function love.update(dt)
 	end
 
 	-- Добавить в начало файла параметр
-local interactRange = 128 * 2  -- в мировых единицах, например 2 клетки (2*64=128)
+local interactRange = 64 * 5  -- в мировых единицах, например 2 клетки (2*64=128)
 
 -- В love.update заменить блок pressedKey == "e" на:
 --if pressedKey == "e" then
@@ -170,7 +170,7 @@ local interactRange = 128 * 2  -- в мировых единицах, напри
             loadedLevel[idx] = 0
             updateMapTexture()
             hit = true
-
+				pressedKey = ""
             break
 			end
         end
@@ -178,7 +178,7 @@ local interactRange = 128 * 2  -- в мировых единицах, напри
 		
         if distance > interactRange then break end
     end
-    pressedKey = ""
+    
 --end
 
 	if pressedKey == "tab" then
