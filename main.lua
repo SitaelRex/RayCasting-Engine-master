@@ -141,19 +141,45 @@ function love.update(dt)
 		end
 	end
 
-	-- Обработка одноразовых клавиш (как в исходном game.lua)
-	if pressedKey == "e" then
-		local xo = (math.cos(rad) < 0) and -25 or 25
-		local yo = (math.sin(rad) < 0) and -25 or 25
-		local cellX = math.floor((player.x + xo) / gridSize)
-		local cellY = math.floor((player.y + yo) / gridSize)
-		local idx = cellY * mapW + cellX + 1
-		if loadedLevel[idx] == 99 or loadedLevel[idx] == 25 then
-			loadedLevel[idx] = 0
-			updateMapTexture() -- обновляем карту
-		end
-		pressedKey = ""
-	end
+	-- Добавить в начало файла параметр
+local interactRange = 128 * 2  -- в мировых единицах, например 2 клетки (2*64=128)
+
+-- В love.update заменить блок pressedKey == "e" на:
+--if pressedKey == "e" then
+    local rad = math.rad(player.rot)
+    local stepX = math.cos(rad) * gridSize  -- шаг размером в клетку
+    local stepY = math.sin(rad) * gridSize
+    local distance = 0
+    local cellX = math.floor(player.x / gridSize)
+    local cellY = math.floor(player.y / gridSize)
+    local hit = false
+
+	shader:send("wallIdx", 0)
+    while distance < interactRange and not hit do
+        -- перемещаемся на шаг
+        local checkX = player.x + stepX * (distance/gridSize + 0.5)
+        local checkY = player.y + stepY * (distance/gridSize + 0.5)
+        local ix = math.floor(checkX / gridSize)
+        local iy = math.floor(checkY / gridSize)
+        local idx = iy * mapW + ix + 1
+		
+        if loadedLevel[idx] == 99 or loadedLevel[idx] == 25 then
+			--print(idx)
+			shader:send("wallIdx", idx)
+			if pressedKey == "e" then
+            loadedLevel[idx] = 0
+            updateMapTexture()
+            hit = true
+
+            break
+			end
+        end
+        distance = distance + gridSize
+		
+        if distance > interactRange then break end
+    end
+    pressedKey = ""
+--end
 
 	if pressedKey == "tab" then
 		showMap = not showMap

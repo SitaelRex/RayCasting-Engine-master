@@ -10,6 +10,7 @@ extern vec2 u_playerPos;
 extern float u_playerRot;
 extern bool u_showFloor;
 extern vec3 u_palette[4]; // массив из 4 цветов
+extern int wallIdx;
 
 vec3 quantize4(vec3 color) {
     float bestDist = 1e6;
@@ -230,5 +231,21 @@ vec4 effect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
     vec3 wallColor = sampleAtlas(wallID, textureX, textureY).rgb * wallShade;
     vec3 finalColor = dither(wallColor, correctDist, vec2(vx, vy));
     finalColor = quantize4(finalColor);
+
+    //float lineCorrection2 = radians(u_playerRot) - rayAngleRad;
+    //float distY = (y < VIRTUAL_H * 0.5) ? (VIRTUAL_H * 0.5 - y) : (y - VIRTUAL_H * 0.5);
+    //float texX_world = pos.x + rayDir.x * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection2) - 0.5;
+    //float texY_world = pos.y + rayDir.y * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection2);
+    //ivec2 cell = ivec2(floor(vec2(texX_world, texY_world) / u_gridSize));
+
+    // vec2(cell) / u_mapSize
+    if (wallIdx == mapPos.y * 64. + mapPos.x + 1 && ((textureX < 0.01 || textureX > 0.99) || (textureY < 0.01 || textureY > 0.99))) {
+        finalColor.g = 0.9;
+        finalColor.r = 0.2;
+        finalColor.b = 0.0;
+    }
+
+    //finalColor.b += getWallID(mapPos) / (64. * 2.);
+
     return vec4(finalColor, 1.0);
 }
