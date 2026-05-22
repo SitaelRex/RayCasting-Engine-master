@@ -1,3 +1,18 @@
+#ifdef VERTEX
+varying vec4 vert;
+
+vec4 position(mat4 transform_projection, vec4 vertex_position)
+{
+    vec4 vert = transform_projection * vertex_position;
+    return vert;
+}
+#endif
+
+#ifdef PIXEL
+
+varying vec4 vert;
+uniform Image MainTex;
+
 extern Image u_map;
 extern Image u_atlas;
 extern Image u_floorMap;
@@ -26,7 +41,7 @@ vec3 quantize4(vec3 color) {
 }
 
 const float PI = 3.14159265358979323846;
-const float FOV = 1.0472;
+const float FOV = 1.0472 * 1.0;
 const float VIRTUAL_W = 640.0 / 2.;
 const float VIRTUAL_H = 480.0 / 2.;
 const float PLAYER_HEIGHT = 32.0;
@@ -84,13 +99,11 @@ vec3 dither(vec3 color, float dist, vec2 pixCoord) {
     return quantized;
 }
 
-vec4 position(mat4 transform_projection, vec4 vertex_position) {
-    return transform_projection * vertex_position;
-}
-
-vec4 effect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
-    float vx = floor(texCoord.x * VIRTUAL_W);
-    float vy = floor(texCoord.y * VIRTUAL_H);
+void effect() {
+    vec2 fragCoord = love_PixelCoord;
+    //vec4 mmeffect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
+    float vx = fragCoord.x; //floor(texCoord.x * VIRTUAL_W);
+    float vy = fragCoord.y; //floor(texCoord.y * VIRTUAL_H);
     float x = vx + 0.5;
     float y = vy + 0.5;
 
@@ -167,7 +180,8 @@ vec4 effect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
         }
         finalColor = dither(finalColor, worldDist, vec2(vx, vy));
         finalColor = quantize4(finalColor);
-        return vec4(finalColor, 1.0);
+        love_Canvases[0] = vec4(finalColor, 1.0);
+        return;
     }
 
     float distRaw;
@@ -211,7 +225,8 @@ vec4 effect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
         }
         finalColor = dither(finalColor, worldDist, vec2(vx, vy));
         finalColor = quantize4(finalColor);
-        return vec4(finalColor, 1.0);
+        love_Canvases[0] = vec4(finalColor, 1.0);
+        return;
     }
 
     float textureX;
@@ -249,5 +264,15 @@ vec4 effect(vec4 color, Image tex, vec2 texCoord, vec2 screenCoord) {
 
     //finalColor.b += getWallID(mapPos) / (64. * 2.);
 
-    return vec4(finalColor, 1.0);
+    //return vec4(finalColor, 1.0);
+
+    // Преобразуем линейную глубину в нелинейную (как требуется OpenGL)
+
+    love_Canvases[0] = vec4(finalColor, 1.0);
+    //love_Canvases[1].r = (1. - correctDist / 1000.);
+    love_Canvases[1] = vec4((1. - correctDist / 1000.));
 }
+
+#endif
+
+// сейчас модель действительно стоит на корректном месте, но когда игрок двигается заметно что стены и моделька двигаются немного с разной скорость относительно друг друга

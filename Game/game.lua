@@ -82,17 +82,17 @@ function game:update(dt)
 		playerRot = math.floor(playerRot - turnSpeed * dt)
 	end
 	if lk.isDown("w") then
-		if loadedLevel[playerGridY*gridX+playerGridXOffsetAdd] == 0 then
+		if loadedLevel[playerGridY*gridX+playerGridXOffsetAdd]  then
 			playerX = (playerX + (directionX*speed) * dt)
 		end
-		if loadedLevel[playerGridYOffsetAdd*gridX+playerGridX] == 0 then
+		if loadedLevel[playerGridYOffsetAdd*gridX+playerGridX]  then
 			playerY = (playerY + (directionY*speed) * dt)
 		end
 	elseif lk.isDown("s") then
-		if loadedLevel[playerGridY*gridX+playerGridXOffsetSub] == 0 then
+		if loadedLevel[playerGridY*gridX+playerGridXOffsetSub]  then
 			playerX = (playerX - (directionX*speed) * dt)
 		end
-		if loadedLevel[playerGridYOffsetSub*gridX+playerGridX] == 0 then
+		if loadedLevel[playerGridYOffsetSub*gridX+playerGridX]  then
 			playerY = (playerY - (directionY*speed) * dt)
 		end
 	end

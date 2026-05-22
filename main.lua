@@ -1,7 +1,66 @@
+
+
+local menori = require 'menori'
+
+local ml = menori.ml
+local vec3 = ml.vec3
+local quat = ml.quat
+
+
+local menoriLoad = function()
+	local _, _, w, h = menori.app:get_viewport()
+
+	local w,h = 640/2, 480/2
+ 	local aspect = w / h
+	local fov_horizontal_rad = 1.0472
+    local fov_vertical_rad = 2 * math.atan(math.tan(fov_horizontal_rad / 2) / aspect)
+    local fov_vertical_deg = fov_vertical_rad * 180 / math.pi
+
+	camera = menori.PerspectiveCamera(fov_vertical_deg, aspect, 0.5, 1024)
+	environment = menori.Environment(camera)
+
+	root_node = menori.Node()
+
+	local gltf = menori.glTFLoader.load('examples/assets/etrian_odyssey_3_monk.glb')
+	
+	local scenes = menori.NodeTreeBuilder.create(gltf, function (scene, builder)
+		animations = menori.glTFAnimations(builder.animations)
+		animations:set_action(1)
+
+		scene:traverse(function (node)
+			if node.mesh then
+				node.material:set("baseColor", {0.85, 0.95, 1.0, 1})
+			end
+		end)
+	end)
+
+	root_node:attach(scenes[1])
+	scenes[1].position = vec3(31, 0, 56 )
+end
+
+
+
+
+
+menoriLoad()
+
+--local w,h = 640/2, 480/2
+ --local aspect = w / h
+ --   local fov_horizontal_rad = 1.0472
+  --  local fov_vertical_rad = 2 * math.atan(math.tan(fov_horizontal_rad / 2) / aspect)
+ --   local fov_vertical_deg = fov_vertical_rad * 180 / math.pi
+    camera.fov = fov_vertical_deg
+    camera.aspect = aspect
+--camera:update_projection_matrix()
+
+local scene = menori.Scene()
+--------
+--love.window.setVSync(true)
+--require("FRAMELOOP")
+
 local lg = love.graphics
 local lk = love.keyboard
 --local lw = love.window
-
 
 -- Параметры игрока
 player = {
@@ -84,17 +143,65 @@ shader:send("u_gridSize", gridSize)
 shader:send("u_texSize", textureSize)
 shader:send("u_atlasSize", { atlasW, atlasH })
 local palette = {
-    {0, 0, 0},
-    { 0.33, 0.33,  0.33},
-    {0.66, 0.66, 0.66},
-    {1, 1, 1}
+	{ 0, 0, 0 },
+	{ 0.33, 0.33, 0.33 },
+	{ 0.66, 0.66, 0.66 },
+	{ 1, 1, 1 },
 }
-shader:send("u_palette", palette[1], palette[2], palette[3], palette[4], palette[5], palette[6], palette[7], palette[8], palette[9], palette[10], palette[11], palette[12], palette[1], palette[2], palette[3], palette[4], palette[5], palette[6], palette[7], palette[8], palette[9], palette[10], palette[11], palette[12])
+shader:send(
+	"u_palette",
+	palette[1],
+	palette[2],
+	palette[3],
+	palette[4],
+	palette[5],
+	palette[6],
+	palette[7],
+	palette[8],
+	palette[9],
+	palette[10],
+	palette[11],
+	palette[12],
+	palette[1],
+	palette[2],
+	palette[3],
+	palette[4],
+	palette[5],
+	palette[6],
+	palette[7],
+	palette[8],
+	palette[9],
+	palette[10],
+	palette[11],
+	palette[12]
+)
 --shader:send("u_screenSize", { WINDOW_W/8, WINDOW_H/8})
 
-
-
 function love.update(dt)
+
+--[[
+	scene:update_nodes(root_node, environment)
+
+	local q = quat.from_euler_angles(0, math.rad(-player.rot), math.rad(0)) * vec3.unit_z * 2.0
+	local v = vec3(player.x/64, 0.5, player.y/64)
+	camera.center = v
+	camera.eye = q + v
+	camera:update_view_matrix()
+
+	animations:update(dt)
+]]
+
+local angleRad = math.rad(player.rot)
+local forward = vec3(math.cos(angleRad), 0, math.sin(angleRad))
+local eye = vec3(player.x / 64, 1, player.y / 64)   -- позиция глаз игрока (пол, Y=0.5)
+local center = eye + forward                          -- точка, куда смотрим (вперёд)
+
+camera.eye = eye
+camera.center = center
+camera:update_view_matrix()
+animations:update(dt)
+
+
 	-- Движение (WASD)
 	if lk.isDown("d") then
 		player.rot = player.rot + player.turnSpeed * dt
@@ -142,44 +249,46 @@ function love.update(dt)
 	end
 
 	-- Добавить в начало файла параметр
-local interactRange = 64 * 5  -- в мировых единицах, например 2 клетки (2*64=128)
+	local interactRange = 64 * 5 -- в мировых единицах, например 2 клетки (2*64=128)
 
--- В love.update заменить блок pressedKey == "e" на:
---if pressedKey == "e" then
-    local rad = math.rad(player.rot)
-    local stepX = math.cos(rad) * gridSize  -- шаг размером в клетку
-    local stepY = math.sin(rad) * gridSize
-    local distance = 0
-    local cellX = math.floor(player.x / gridSize)
-    local cellY = math.floor(player.y / gridSize)
-    local hit = false
+	-- В love.update заменить блок pressedKey == "e" на:
+	--if pressedKey == "e" then
+	local rad = math.rad(player.rot)
+	local stepX = math.cos(rad) * gridSize -- шаг размером в клетку
+	local stepY = math.sin(rad) * gridSize
+	local distance = 0
+	local cellX = math.floor(player.x / gridSize)
+	local cellY = math.floor(player.y / gridSize)
+	local hit = false
 
 	shader:send("wallIdx", 0)
-    while distance < interactRange and not hit do
-        -- перемещаемся на шаг
-        local checkX = player.x + stepX * (distance/gridSize + 0.5)
-        local checkY = player.y + stepY * (distance/gridSize + 0.5)
-        local ix = math.floor(checkX / gridSize)
-        local iy = math.floor(checkY / gridSize)
-        local idx = iy * mapW + ix + 1
-		
-        if loadedLevel[idx] == 99 or loadedLevel[idx] == 25 then
+	while distance < interactRange and not hit do
+		-- перемещаемся на шаг
+		local checkX = player.x + stepX * (distance / gridSize + 0.5)
+		local checkY = player.y + stepY * (distance / gridSize + 0.5)
+		local ix = math.floor(checkX / gridSize)
+		local iy = math.floor(checkY / gridSize)
+		local idx = iy * mapW + ix + 1
+
+		if loadedLevel[idx] == 99 or loadedLevel[idx] == 25 then
 			--print(idx)
 			shader:send("wallIdx", idx)
 			if pressedKey == "e" then
-            loadedLevel[idx] = 0
-            updateMapTexture()
-            hit = true
+				loadedLevel[idx] = 0
+				updateMapTexture()
+				hit = true
 				pressedKey = ""
-            break
+				break
 			end
-        end
-        distance = distance + gridSize
-		
-        if distance > interactRange then break end
-    end
-    
---end
+		end
+		distance = distance + gridSize
+
+		if distance > interactRange then
+			break
+		end
+	end
+
+	--end
 
 	if pressedKey == "tab" then
 		showMap = not showMap
@@ -192,7 +301,7 @@ local interactRange = 64 * 5  -- в мировых единицах, напри�
 	end
 
 	-- Масштабирование и полноэкранный режим (как в исходном main.lua)
-	
+
 	if lk.isDown("ralt", "lalt") and pressedKey == "return" then
 		fullScreen = not fullScreen
 		if fullScreen then
@@ -233,22 +342,60 @@ local function drawMap()
 	lg.line(px, py, px + dx, py + dy)
 end
 
+love.window.setMode(1280, 720, {depth = 24})
 
 whiteTex = love.graphics.newImage(love.image.newImageData(1, 1))
+mainTex = love.graphics.newCanvas(640/2, 480/2)
+depthTex = love.graphics.newCanvas(640/2, 480/2)
 whiteTex:setFilter("nearest", "nearest")
+depthTex:setFilter("nearest", "nearest")
+
+
+menoriCanvas = love.graphics.newCanvas(640/2, 480/2)
 -- Белый цвет по умолчанию, но для уверенности:
 --whiteTex:getData():setPixel(0,0, 1,1,1,1)
 
-function love.draw()
-	-- 3D-вид через шейдер
-	  local w, h = love.graphics.getDimensions()  -- или размер вашего прямоугольника
-   -- shader:send("u_screenSize", {w, h})
-    love.graphics.setShader(shader)
-    --love.graphics.rectangle("fill", 0, 0, w, h)
-	--lg.scale(160,160)
-	love.graphics.draw(whiteTex, 0, 0, 0, w, h)
+setup = { mainTex, depthTex}
 
-    love.graphics.setShader()
+function love.draw()
+	love.graphics.setDepthMode( "lequal", true  )
+	-- 3D-вид через шейдер
+	local w, h = love.graphics.getDimensions() -- или размер вашего прямоугольника
+	-- shader:send("u_screenSize", {w, h})
+
+	love.graphics.setCanvas(setup)
+	--love.graphics.clear(0, 0, 0, 1, 1, 0)
+	--love.graphics.clear(0, 0, 0, 0,1,0)
+	 love.graphics.clear(0, 0, 0, 0)
+	love.graphics.setShader(shader)
+	 --love.graphics.setColor(1, 1, 1, 1)
+     
+    love.graphics.rectangle("fill", 0, 0, love.graphics.getWidth(), love.graphics.getHeight())
+    
+	--lg.scale(160,160)
+	--love.graphics.draw(whiteTex, 0, 0, 0, w, h)
+
+	love.graphics.setShader()
+	 love.graphics.setCanvas()
+
+	 love.graphics.setDepthMode("always", false) -- Не пишем в глубину, всегда рисуем
+
+	 love.graphics.draw(mainTex, 0, 0)
+	 love.graphics.draw(depthTex, 640/2,0)
+
+
+	-- love.graphics.clear(0.3, 0.25, 0.2)
+	love.graphics.setCanvas({menoriCanvas, depth = true})
+
+	 love.graphics.clear(0, 0, 0, 0)
+	scene:render_nodes(root_node, environment, {
+		node_sort_comp = menori.Scene.alpha_mode_comp
+	})
+
+	love.graphics.setCanvas()
+
+	love.graphics.draw(menoriCanvas, 640/2,0)
+	love.graphics.draw(menoriCanvas, 640,0)
 
 	-- Карта поверх, если включена
 	if showMap then
@@ -260,13 +407,17 @@ function love.draw()
 	lg.setPointSize(1)
 	lg.circle("fill", lg.getWidth() / 2, lg.getHeight() / 2, 1)
 
-	lg.print(love.timer.getFPS())
+	lg.print(math.floor(player.x/64).." "..math.floor(player.y/64))
 end
 
 function love.keypressed(key)
 	pressedKey = key
 	if key == "escape" then
 		love.event.quit()
+	end
+
+	if key == "f" then
+		love.window.setFullscreen(not love.window.getFullscreen( ) )
 	end
 end
 
@@ -275,3 +426,4 @@ function love.keyreleased(key)
 		pressedKey = ""
 	end
 end
+
