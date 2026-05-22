@@ -30,6 +30,7 @@ local PerspectiveCamera = class('PerspectiveCamera')
 -- @tparam number aspect The aspect ratio (width/height) (default: 1.6666667)
 -- @tparam number nclip The distance of the near clipping plane from the camera (default: 0.1)
 -- @tparam number fclip The distance of the far clipping plane from the camera (default: 2048.0)
+--[[
 function PerspectiveCamera:init(fov, aspect, nclip, fclip)
 	fov = fov or 60
 	aspect = aspect or 1.6666667
@@ -43,6 +44,28 @@ function PerspectiveCamera:init(fov, aspect, nclip, fclip)
 	self.eye 	= vec3( 0, 0, 0 )
 	self.center = vec3( 0, 0, 1 )
 	self.up 	= vec3( 0, 1, 0 )
+end
+]]
+function PerspectiveCamera:init(fov, aspect, nclip, fclip)
+	-- Игнорируем переданные параметры, используем жёсткие значения рейкастера
+	local raycast_fov_horizontal_deg = 60   -- 60 градусов
+	local raycast_aspect = 320 / 240        -- 1.33333
+	local raycast_near = 0.5
+	local raycast_far = 1024
+
+	-- Пересчитываем вертикальный FOV из горизонтального 60° и aspect 1.333
+	local fov_horizontal_rad = math.rad(raycast_fov_horizontal_deg)
+	local fov_vertical_rad = 2 * math.atan(math.tan(fov_horizontal_rad / 2) / raycast_aspect)
+	local fov_vertical_deg = math.deg(fov_vertical_rad)
+
+	-- Создаём матрицу проекции с этими параметрами
+	self.m_projection = mat4():perspective_RH_NO(fov_vertical_deg, raycast_aspect, raycast_near, raycast_far)
+	self.m_inv_projection = self.m_projection:clone():inverse()
+	self.m_view = mat4()
+
+	self.eye 	= vec3(0, 0, 0)
+	self.center = vec3(0, 0, 1)
+	self.up 	= vec3(0, 1, 0)
 end
 
 ----

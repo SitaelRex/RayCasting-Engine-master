@@ -41,10 +41,15 @@ vec3 quantize4(vec3 color) {
 }
 
 const float PI = 3.14159265358979323846;
-const float FOV = 1.0472 * 1.0;
+const float FOV = 1.0471975511965976; //1.8546; //1.0472 * 1.0;
+
 const float VIRTUAL_W = 640.0 / 2.;
 const float VIRTUAL_H = 480.0 / 2.;
 const float PLAYER_HEIGHT = 32.0;
+
+const float ASPECT = VIRTUAL_W / VIRTUAL_H; // 1.333333
+const float VERTICAL_FOV_RAD = 2.0 * atan(tan(FOV / 2.0) / ASPECT);
+const float WALL_HEIGHT_SCALE = 0.5;
 
 const float bayer[16] = float[](
         0.0 / 16.0, 8.0 / 16.0, 2.0 / 16.0, 10.0 / 16.0,
@@ -151,6 +156,7 @@ void effect() {
         if (wallID > 0.0) break;
     }
 
+    float tan_half_vert = tan(VERTICAL_FOV_RAD / 2.0);
     // ---- Функции для пола/потолка ----
     if (wallID == 0.0) {
         vec3 finalColor;
@@ -164,8 +170,10 @@ void effect() {
                 float lineCorrection = radians(u_playerRot) - rayAngleRad;
                 if (lineCorrection < -PI) lineCorrection += 2.0 * PI;
                 if (lineCorrection > PI) lineCorrection -= 2.0 * PI;
-                float texX_world = pos.x + rayDir.x * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection) - 0.5;
-                float texY_world = pos.y + rayDir.y * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection);
+                // Поправка: вместо VIRTUAL_H * 0.5 используем (VIRTUAL_H * 0.5) / tan_half_vert
+                float virtualHeight = VIRTUAL_H * 0.5 / tan_half_vert * WALL_HEIGHT_SCALE;
+                float texX_world = pos.x + rayDir.x * virtualHeight * u_texSize / distY / cos(lineCorrection) - 0.5;
+                float texY_world = pos.y + rayDir.y * virtualHeight * u_texSize / distY / cos(lineCorrection);
                 ivec2 cell = ivec2(floor(vec2(texX_world, texY_world) / u_gridSize));
                 float id = (y < VIRTUAL_H * 0.5) ? getCeilID(cell) : getFloorID(cell);
                 if (id > 0.0) {
@@ -194,7 +202,20 @@ void effect() {
     if (lineCorrection > PI) lineCorrection -= 2.0 * PI;
     float correctDist = distRaw * cos(lineCorrection);
 
-    float lineHeight = (u_gridSize * VIRTUAL_H) / correctDist;
+    //float lineHeight = (u_gridSize * VIRTUAL_H) / correctDist;
+    //float lineOffset = (VIRTUAL_H - lineHeight) * 0.5;
+
+    // --- НАСТРОЙКА: Подбери это значение экспериментально, меняя число.
+    // Это число — котангенс половинного вертикального угла обзора.
+    // Начни с 1.0 и увеличивай, если стена слишком низкая, или уменьшай, если слишком высокая.
+    const float OPENGL_PROJECTION_FACTOR = 1.; // <-- ЭКСПЕРИМЕНТАЛЬНЫЙ КОЭФФИЦИЕНТ
+
+    // --- РАСЧЁТ ВЫСОТЫ СТЕНЫ ПО СТАНДАРТУ OPENGL ---
+    // WALL_HEIGHT_IN_WORLD_UNITS — это высота стены в вашем мире. У вас она равна u_gridSize (64).
+    // Если стена в вашем мире имеет высоту 64 условные единицы, то формула будет такой:
+    // ... ваш старый код до этого места
+    //float tan_half_vert = tan(VERTICAL_FOV_RAD / 2.0);
+    float lineHeight = (VIRTUAL_H * u_gridSize) / (correctDist * tan_half_vert) * WALL_HEIGHT_SCALE; //(VIRTUAL_H * u_gridSize) / (correctDist * tan_half_vert);
     float lineOffset = (VIRTUAL_H - lineHeight) * 0.5;
 
     if (y < lineOffset || y > lineOffset + lineHeight) {
@@ -206,11 +227,13 @@ void effect() {
             float distY = (y < VIRTUAL_H * 0.5) ? (VIRTUAL_H * 0.5 - y) : (y - VIRTUAL_H * 0.5);
             if (distY < 0.001) finalColor = vec3(0, 0, 0);
             else {
-                float lineCorrection2 = radians(u_playerRot) - rayAngleRad;
-                if (lineCorrection2 < -PI) lineCorrection2 += 2.0 * PI;
-                if (lineCorrection2 > PI) lineCorrection2 -= 2.0 * PI;
-                float texX_world = pos.x + rayDir.x * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection2) - 0.5;
-                float texY_world = pos.y + rayDir.y * (VIRTUAL_H * 0.5) * u_texSize / distY / cos(lineCorrection2);
+                float lineCorrection = radians(u_playerRot) - rayAngleRad;
+                if (lineCorrection < -PI) lineCorrection += 2.0 * PI;
+                if (lineCorrection > PI) lineCorrection -= 2.0 * PI;
+                // Поправка: вместо VIRTUAL_H * 0.5 используем (VIRTUAL_H * 0.5) / tan_half_vert
+                float virtualHeight = VIRTUAL_H * 0.5 / tan_half_vert * WALL_HEIGHT_SCALE;
+                float texX_world = pos.x + rayDir.x * virtualHeight * u_texSize / distY / cos(lineCorrection) - 0.5;
+                float texY_world = pos.y + rayDir.y * virtualHeight * u_texSize / distY / cos(lineCorrection);
                 ivec2 cell = ivec2(floor(vec2(texX_world, texY_world) / u_gridSize));
                 float id = (y < VIRTUAL_H * 0.5) ? getCeilID(cell) : getFloorID(cell);
                 if (id > 0.0) {
@@ -244,7 +267,7 @@ void effect() {
     textureX = 1. - textureX;
 
     wallShade = 1.;
-    float textureY = (y - lineOffset) / lineHeight;
+    float textureY = (y - lineOffset) / lineHeight; //* (1.0 / WALL_HEIGHT_SCALE); // (y - lineOffset) / lineHeight;
     vec3 wallColor = sampleAtlas(wallID, textureX, textureY).rgb * wallShade;
     vec3 finalColor = dither(wallColor, correctDist, vec2(vx, vy));
     finalColor = quantize4(finalColor);

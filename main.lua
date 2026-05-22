@@ -1,57 +1,60 @@
-
-
-local menori = require 'menori'
+local menori = require("menori")
 
 local ml = menori.ml
 local vec3 = ml.vec3
 local quat = ml.quat
-
+local mat4 = ml.mat4
 
 local menoriLoad = function()
 	local _, _, w, h = menori.app:get_viewport()
 
-	local w,h = 640/2, 480/2
- 	local aspect = w / h
-	local fov_horizontal_rad = 1.0472
-    local fov_vertical_rad = 2 * math.atan(math.tan(fov_horizontal_rad / 2) / aspect)
-    local fov_vertical_deg = fov_vertical_rad * 180 / math.pi
+	local w, h = 640 / 2, 480 / 2
+	local aspect = w / h
+	local fov_horizontal_rad = 1.0471975511965976
+	local fov_vertical_rad = 2 * math.atan(math.tan(fov_horizontal_rad / 2) / aspect)
+	local fov_vertical_deg = fov_vertical_rad * 180 / math.pi --fov_vertical_rad * 180 / math.pi
 
 	camera = menori.PerspectiveCamera(fov_vertical_deg, aspect, 0.5, 1024)
 	environment = menori.Environment(camera)
 
 	root_node = menori.Node()
 
-	local gltf = menori.glTFLoader.load('examples/assets/etrian_odyssey_3_monk.glb')
-	
-	local scenes = menori.NodeTreeBuilder.create(gltf, function (scene, builder)
+	local gltf = menori.glTFLoader.load("examples/assets/etrian_odyssey_3_monk.glb")
+
+	local scenes = menori.NodeTreeBuilder.create(gltf, function(scene, builder)
 		animations = menori.glTFAnimations(builder.animations)
 		animations:set_action(1)
 
-		scene:traverse(function (node)
+		scene:traverse(function(node)
 			if node.mesh then
-				node.material:set("baseColor", {0.85, 0.95, 1.0, 1})
+				node.material:set("baseColor", { 0.85, 0.95, 1.0, 1 })
 			end
 		end)
 	end)
 
 	root_node:attach(scenes[1])
-	scenes[1].position = vec3(31, 0, 56 )
+	scenes[1].position = vec3(32, 1, 57.3)
 end
-
-
-
-
 
 menoriLoad()
 
 --local w,h = 640/2, 480/2
- --local aspect = w / h
- --   local fov_horizontal_rad = 1.0472
-  --  local fov_vertical_rad = 2 * math.atan(math.tan(fov_horizontal_rad / 2) / aspect)
- --   local fov_vertical_deg = fov_vertical_rad * 180 / math.pi
-    camera.fov = fov_vertical_deg
-    camera.aspect = aspect
---camera:update_projection_matrix()
+--local aspect = w / h
+--   local fov_horizontal_rad = 1.0472
+--  local fov_vertical_rad = 2 * math.atan(math.tan(fov_horizontal_rad / 2) / aspect)
+--   local fov_vertical_deg = fov_vertical_rad * 180 / math.pi
+-- ПОДМЕНА МАТРИЦЫ ПРОЕКЦИИ
+--local fov_horizontal_rad = 1.0472
+--local aspect = 320 / 240
+--local fov_vertical_rad = 2 * math.atan(math.tan(fov_horizontal_rad / 2) / aspect)
+--local fov_vertical_deg = 90 --fov_vertical_rad * 180 / math.pi
+--local near = 0.5
+--local far = 1024
+
+-- Используем тот же mat4, что и в Menori
+--local proj = mat4():perspective_RH_NO(fov_vertical_deg, aspect, near, far)
+--camera.m_projection = proj
+--camera.m_inv_projection = proj:clone():inverse()
 
 local scene = menori.Scene()
 --------
@@ -178,8 +181,7 @@ shader:send(
 --shader:send("u_screenSize", { WINDOW_W/8, WINDOW_H/8})
 
 function love.update(dt)
-
---[[
+	--[[
 	scene:update_nodes(root_node, environment)
 
 	local q = quat.from_euler_angles(0, math.rad(-player.rot), math.rad(0)) * vec3.unit_z * 2.0
@@ -191,16 +193,15 @@ function love.update(dt)
 	animations:update(dt)
 ]]
 
-local angleRad = math.rad(player.rot)
-local forward = vec3(math.cos(angleRad), 0, math.sin(angleRad))
-local eye = vec3(player.x / 64, 1, player.y / 64)   -- позиция глаз игрока (пол, Y=0.5)
-local center = eye + forward                          -- точка, куда смотрим (вперёд)
+	local angleRad = math.rad(player.rot)
+	local forward = vec3(math.cos(angleRad), 0, math.sin(angleRad))
+	local eye = vec3(player.x / 64, 1, player.y / 64) -- позиция глаз игрока (пол, Y=0.5)
+	local center = eye + forward -- точка, куда смотрим (вперёд)
 
-camera.eye = eye
-camera.center = center
-camera:update_view_matrix()
-animations:update(dt)
-
+	camera.eye = eye
+	camera.center = center
+	camera:update_view_matrix()
+	animations:update(dt)
 
 	-- Движение (WASD)
 	if lk.isDown("d") then
@@ -342,23 +343,25 @@ local function drawMap()
 	lg.line(px, py, px + dx, py + dy)
 end
 
-love.window.setMode(1280, 720, {depth = 24})
+love.window.setMode(1280, 720, { depth = 24 })
 
 whiteTex = love.graphics.newImage(love.image.newImageData(1, 1))
-mainTex = love.graphics.newCanvas(640/2, 480/2)
-depthTex = love.graphics.newCanvas(640/2, 480/2)
+mainTex = love.graphics.newCanvas(640 / 2, 480 / 2)
+depthTex = love.graphics.newCanvas(640 / 2, 480 / 2)
+mainTex:setFilter("nearest", "nearest")
 whiteTex:setFilter("nearest", "nearest")
 depthTex:setFilter("nearest", "nearest")
 
-
-menoriCanvas = love.graphics.newCanvas(640/2, 480/2)
+menoriCanvas = love.graphics.newCanvas(640 / 2, 480 / 2)
+menoriCanvas:setFilter("nearest", "nearest")
 -- Белый цвет по умолчанию, но для уверенности:
 --whiteTex:getData():setPixel(0,0, 1,1,1,1)
 
-setup = { mainTex, depthTex}
+setup = { mainTex, depthTex }
 
 function love.draw()
-	love.graphics.setDepthMode( "lequal", true  )
+	love.graphics.setDefaultFilter("nearest", "nearest")
+	love.graphics.setDepthMode("lequal", true)
 	-- 3D-вид через шейдер
 	local w, h = love.graphics.getDimensions() -- или размер вашего прямоугольника
 	-- shader:send("u_screenSize", {w, h})
@@ -366,36 +369,38 @@ function love.draw()
 	love.graphics.setCanvas(setup)
 	--love.graphics.clear(0, 0, 0, 1, 1, 0)
 	--love.graphics.clear(0, 0, 0, 0,1,0)
-	 love.graphics.clear(0, 0, 0, 0)
+	love.graphics.clear(0, 0, 0, 0)
 	love.graphics.setShader(shader)
-	 --love.graphics.setColor(1, 1, 1, 1)
-     
-    love.graphics.rectangle("fill", 0, 0, love.graphics.getWidth(), love.graphics.getHeight())
-    
+	--love.graphics.setColor(1, 1, 1, 1)
+
+	love.graphics.rectangle("fill", 0, 0, love.graphics.getWidth(), love.graphics.getHeight())
+
 	--lg.scale(160,160)
 	--love.graphics.draw(whiteTex, 0, 0, 0, w, h)
 
 	love.graphics.setShader()
-	 love.graphics.setCanvas()
+	love.graphics.setCanvas()
 
-	 love.graphics.setDepthMode("always", false) -- Не пишем в глубину, всегда рисуем
+	love.graphics.scale(4, 4)
 
-	 love.graphics.draw(mainTex, 0, 0)
-	 love.graphics.draw(depthTex, 640/2,0)
+	love.graphics.setDepthMode("always", false) -- Не пишем в глубину, всегда рисуем
 
+	love.graphics.draw(mainTex, 0, 0)
+	love.graphics.draw(depthTex, 640 / 2, 0)
 
 	-- love.graphics.clear(0.3, 0.25, 0.2)
-	love.graphics.setCanvas({menoriCanvas, depth = true})
+	love.graphics.setCanvas({ menoriCanvas, depth = true })
 
-	 love.graphics.clear(0, 0, 0, 0)
+	love.graphics.clear(0, 0, 0, 0)
 	scene:render_nodes(root_node, environment, {
-		node_sort_comp = menori.Scene.alpha_mode_comp
+		node_sort_comp = menori.Scene.alpha_mode_comp,
 	})
 
 	love.graphics.setCanvas()
 
-	love.graphics.draw(menoriCanvas, 640/2,0)
-	love.graphics.draw(menoriCanvas, 640,0)
+	love.graphics.draw(menoriCanvas, 0, 0)
+	love.graphics.draw(menoriCanvas, 640 / 2, 0)
+	love.graphics.draw(menoriCanvas, 640, 0)
 
 	-- Карта поверх, если включена
 	if showMap then
@@ -407,7 +412,7 @@ function love.draw()
 	lg.setPointSize(1)
 	lg.circle("fill", lg.getWidth() / 2, lg.getHeight() / 2, 1)
 
-	lg.print(math.floor(player.x/64).." "..math.floor(player.y/64))
+	lg.print(math.floor(player.x / 64) .. " " .. math.floor(player.y / 64))
 end
 
 function love.keypressed(key)
@@ -417,7 +422,7 @@ function love.keypressed(key)
 	end
 
 	if key == "f" then
-		love.window.setFullscreen(not love.window.getFullscreen( ) )
+		love.window.setFullscreen(not love.window.getFullscreen())
 	end
 end
 
@@ -426,4 +431,3 @@ function love.keyreleased(key)
 		pressedKey = ""
 	end
 end
-
