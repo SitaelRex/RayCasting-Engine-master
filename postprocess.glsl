@@ -39,7 +39,7 @@ vec3 dither(vec3 color, float dist, vec2 pixCoord) {
     float darken = 1. - strength * bayerValue * 1.6;
     quantized *= darken;
 
-    return quantized;
+    return color + quantized * 0.01;
 }
 
 vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords) {
@@ -72,14 +72,15 @@ vec4 effect(vec4 color, Image tex, vec2 texture_coords, vec2 screen_coords) {
     //vec4 wallsColor = Texel(u_walls, VaryingTexCoord.xy);
     //vec4 menoriColor = Texel(u_menori, VaryingTexCoord.xy);
     vec3 texturecolor = Texel(tex, texture_coords).rgb;
+    // float dist = depthMenoriColor.r;
 
-    float dist = (1.0 - depthWallsColor.r) * 1000.;
     if (depthMenoriColor.x > depthWallsColor.x) {
-        dist = (1.0 - depthMenoriColor.r) * 600.;
+        // float dist = depthWallsColor.r; //(1.0 - depthWallsColor.r) * 1000.;
+        // dist = (1.0 - depthMenoriColor.r) * 600.;
     }
 
     texturecolor = quantize4(texturecolor);
-    texturecolor = dither(texturecolor, dist, love_PixelCoord / 3.);
+    //texturecolor = dither(texturecolor, dist, love_PixelCoord / 3.);
 
     texturecolor.r += depthWallsColor.r / 100.;
     texturecolor.r += depthMenoriColor.r / 99.;

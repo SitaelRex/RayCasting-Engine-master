@@ -1,3 +1,4 @@
+//raycaster
 #ifdef VERTEX
 varying vec4 vert;
 
@@ -157,6 +158,17 @@ void effect() {
     }
 
     float tan_half_vert = tan(VERTICAL_FOV_RAD / 2.0);
+
+    float distRaw;
+    if (side == 0) distRaw = (sideDist.x - deltaDist.x);
+    else distRaw = (sideDist.y - deltaDist.y);
+    vec2 hitPoint = pos + rayDir * distRaw;
+
+    float lineCorrection = radians(u_playerRot) - rayAngleRad;
+    if (lineCorrection < -PI) lineCorrection += 2.0 * PI;
+    if (lineCorrection > PI) lineCorrection -= 2.0 * PI;
+    float correctDist = distRaw * cos(lineCorrection);
+
     // ---- Функции для пола/потолка ----
     if (wallID == 0.0) {
         vec3 finalColor;
@@ -189,20 +201,39 @@ void effect() {
         // vec3 finalColor = finalColor; //dither(wallColor, correctDist, vec2(vx, vy));
         // finalColor = quantize4(finalColor);
         // love_Canvases[1] = vec4((1. - correctDist / 1000.));
-        love_Canvases[1] = vec4((1. - worldDist / 1000.));
+        float maxDistWorld = 1000.0; // far плоскости Menori
+        float distWorld = correctDist / u_gridSize; // переводим пиксели в мировые единицы
+        float depthNormalized = clamp(distWorld / maxDistWorld, 0.0, 1.0);
+        // Если хочешь 1.0 для близких объектов, инвертируй: 1.0 - depthNormalized
+        // Но для сравнения в combine шейдере нужно, чтобы направление совпадало с моделью
+        if (u_showFloor) {
+            float maxDistWorld = 1000.0; // far плоскости Menori
+            float distWorld = worldDist / u_gridSize; // переводим пиксели в мировые единицы
+            float depthNormalized = clamp(distWorld / maxDistWorld, 0.0, 1.0);
+            // Если хочешь 1.0 для близких объектов, инвертируй: 1.0 - depthNormalized
+            // Но для сравнения в combine шейдере нужно, чтобы направление совпадало с моделью
+            float near = 0.5; // <-- ВАШЕ ЗНАЧЕНИЕ NEAR
+            float far = 1024.0; // <-- ВАШЕ ЗНАЧЕНИЕ FAR
+
+            // 1. Сначала ограничим distWorld диапазоном [near, far], чтобы избежать выхода за пределы.
+            float z_e = clamp(distWorld, near, far);
+
+            // 2. Основная формула нелинейного преобразования.
+            float z_b = (far * (z_e - near)) / (z_e * (far - near));
+
+            // 3. Записываем полученное значение в каналы текстуры.
+            love_Canvases[1] = vec4(z_b / 2., 0.0, 0.0, 1.0);
+            // love_Canvases[1] = vec4(depthNormalized, 0.0, 0.0, 1.0) * 10.;
+            //love_Canvases[1] = vec4((1. - worldDist / 1000.));
+        } else {
+            love_Canvases[1] = vec4(1.0, 0.0, 0.0, 1.0);
+        }
+        //love_Canvases[1] = vec4(depthNormalized, 0.0, 0.0, 1.0) * 10.;
+        //love_Canvases[1] = vec4((1. - worldDist / 1000.));
+        //ТУТ НЕ НАДО НИХУЯ В ГЛУБИНУ ПИСАТЬ
         love_Canvases[0] = vec4(finalColor, 1.0);
         return;
     }
-
-    float distRaw;
-    if (side == 0) distRaw = (sideDist.x - deltaDist.x);
-    else distRaw = (sideDist.y - deltaDist.y);
-    vec2 hitPoint = pos + rayDir * distRaw;
-
-    float lineCorrection = radians(u_playerRot) - rayAngleRad;
-    if (lineCorrection < -PI) lineCorrection += 2.0 * PI;
-    if (lineCorrection > PI) lineCorrection -= 2.0 * PI;
-    float correctDist = distRaw * cos(lineCorrection);
 
     //float lineHeight = (u_gridSize * VIRTUAL_H) / correctDist;
     //float lineOffset = (VIRTUAL_H - lineHeight) * 0.5;
@@ -250,7 +281,30 @@ void effect() {
         }
         //vec3 finalColor = finalColor; //dither(wallColor, correctDist, vec2(vx, vy));
         // finalColor = quantize4(finalColor);
-        love_Canvases[1] = vec4((1. - worldDist / 1000.));
+
+        if (u_showFloor) {
+            float maxDistWorld = 1000.0; // far плоскости Menori
+            float distWorld = worldDist / u_gridSize; // переводим пиксели в мировые единицы
+            float depthNormalized = clamp(distWorld / maxDistWorld, 0.0, 1.0);
+            // Если хочешь 1.0 для близких объектов, инвертируй: 1.0 - depthNormalized
+            // Но для сравнения в combine шейдере нужно, чтобы направление совпадало с моделью
+            float near = 0.5; // <-- ВАШЕ ЗНАЧЕНИЕ NEAR
+            float far = 1024.0; // <-- ВАШЕ ЗНАЧЕНИЕ FAR
+
+            // 1. Сначала ограничим distWorld диапазоном [near, far], чтобы избежать выхода за пределы.
+            float z_e = clamp(distWorld, near, far);
+
+            // 2. Основная формула нелинейного преобразования.
+            float z_b = (far * (z_e - near)) / (z_e * (far - near));
+
+            // 3. Записываем полученное значение в каналы текстуры.
+            love_Canvases[1] = vec4(z_b / 2., 0.0, 0.0, 1.0);
+            // love_Canvases[1] = vec4(depthNormalized, 0.0, 0.0, 1.0) * 10.;
+            //love_Canvases[1] = vec4((1. - worldDist / 1000.));
+        } else {
+            love_Canvases[1] = vec4(1.0, 0.0, 0.0, 1.0);
+        }
+
         love_Canvases[0] = vec4(finalColor, 1.0);
         return;
     }
@@ -293,12 +347,28 @@ void effect() {
     //return vec4(finalColor, 1.0);
 
     // Преобразуем линейную глубину в нелинейную (как требуется OpenGL)
+    float maxDistWorld = 1000.0; // far плоскости Menori
+    float distWorld = correctDist / u_gridSize; // переводим пиксели в мировые единицы
+    float depthNormalized = clamp(distWorld / maxDistWorld, 0.0, 1.0);
+    // Если хочешь 1.0 для близких объектов, инвертируй: 1.0 - depthNormalized
+    // Но для сравнения в combine шейдере нужно, чтобы направление совпадало с моделью
+    // Параметры камеры Menori: near = 0.065, far = 64.0
+    float near = 0.5; // <-- ВАШЕ ЗНАЧЕНИЕ NEAR
+    float far = 1024.0; // <-- ВАШЕ ЗНАЧЕНИЕ FAR
 
+    // 1. Сначала ограничим distWorld диапазоном [near, far], чтобы избежать выхода за пределы.
+    float z_e = clamp(distWorld, near, far);
+
+    // 2. Основная формула нелинейного преобразования.
+    float z_b = (far * (z_e - near)) / (z_e * (far - near));
+
+    // 3. Записываем полученное значение в каналы текстуры.
+    love_Canvases[1] = vec4(z_b / 2., 0.0, 0.0, 1.0);
+    //love_Canvases[1] = vec4(depthNormalized, 0.0, 0.0, 1.0) * 10.;
     love_Canvases[0] = vec4(finalColor, 1.0);
     //love_Canvases[1].r = (1. - correctDist / 1000.);
-    love_Canvases[1] = vec4((1. - correctDist / 1000.));
+
+    //love_Canvases[1] = vec4((1. - correctDist / 1000.));
 }
 
 #endif
-
-// сейчас модель действительно стоит на корректном месте, но когда игрок двигается заметно что стены и моделька двигаются немного с разной скорость относительно друг друга

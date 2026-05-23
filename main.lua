@@ -1,3 +1,5 @@
+--main
+
 local menori = require("menori")
 
 local ml = menori.ml
@@ -27,7 +29,7 @@ local menoriLoad = function()
 	local fov_vertical_rad = 2 * math.atan(math.tan(fov_horizontal_rad / 2) / aspect)
 	local fov_vertical_deg = fov_vertical_rad * 180 / math.pi --fov_vertical_rad * 180 / math.pi
 
-	camera = menori.PerspectiveCamera(fov_vertical_deg, aspect, 0.065, 10000)
+	camera = menori.PerspectiveCamera(fov_vertical_deg, aspect, 0.5, 1024)
 	environment = menori.Environment(camera)
 
 	print(environment.uniform_list)
@@ -60,10 +62,18 @@ local menoriLoad = function()
 		animations:set_action(1)
 
 		scene:traverse(function(node)
+			if node.scale.y < 1.5 then
+				node.scale.y = 1.3 --menori.ml.vec3(1.5, 1.5, 1.5)
+				--node.scale.x = 1.3
+				--node.scale.z = 1.3
+				--node:set_scale(1.2, 1.2, 1.2)
+			end
 			if node.mesh then
 				node.material.name = "a"
 				node.material:set_shader_code(nil, depth_frag)
 				node:update_shader()
+
+				--node.scale = menori.ml.vec3(10.5, 10.5, 10.5)
 				--node.material:set("baseColor", { 0.85, 0.95, 1.0, 1.0 })
 				a.shader = node.material:get_shader()
 				--node.material.shader_fragcode = nil --love.filesystem.read("model_depth.glsl")
@@ -72,7 +82,7 @@ local menoriLoad = function()
 	end)
 
 	root_node:attach(scenes[1])
-	scenes[1].position = vec3(20.2, 0.0, 17.3)
+	scenes[1].position = vec3(20.2, 6.0, 17.3)
 
 	local scenes = menori.NodeTreeBuilder.create(gltf, function(scene, builder)
 		animations = menori.glTFAnimations(builder.animations)

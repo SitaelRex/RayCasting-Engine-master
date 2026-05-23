@@ -1,3 +1,5 @@
+//combine
+
 uniform Image MainTex;
 uniform Image u_depthWalls;
 uniform Image u_depthMenori;
@@ -33,9 +35,9 @@ void effect() {
     vec4 wallsColor = Texel(u_walls, VaryingTexCoord.xy);
     vec4 menoriColor = Texel(u_menori, VaryingTexCoord.xy);
 
-    if (depthMenoriColor.x > depthWallsColor.x) {
-        love_Canvases[0] = menoriColor;
+    if (depthMenoriColor.a > 0. && depthMenoriColor.x <= depthWallsColor.x) {
+        love_Canvases[0] = menoriColor; //depthMenoriColor * 100. + menoriColor * 0.01; //menoriColor;
     } else {
-        love_Canvases[0] = wallsColor;
+        love_Canvases[0] = wallsColor; //depthWallsColor * 100. + wallsColor * 0.01; //wallsColor;
     }
 }
