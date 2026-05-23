@@ -45,11 +45,11 @@ const float FOV = 1.0471975511965976; //1.8546; //1.0472 * 1.0;
 
 const float VIRTUAL_W = 640.0 / 2.;
 const float VIRTUAL_H = 480.0 / 2.;
-const float PLAYER_HEIGHT = 32.0;
+const float PLAYER_HEIGHT = 64.0;
 
 const float ASPECT = VIRTUAL_W / VIRTUAL_H; // 1.333333
 const float VERTICAL_FOV_RAD = 2.0 * atan(tan(FOV / 2.0) / ASPECT);
-const float WALL_HEIGHT_SCALE = 0.5;
+const float WALL_HEIGHT_SCALE = 0.5; // < 0.5 канализвция
 
 const float bayer[16] = float[](
         0.0 / 16.0, 8.0 / 16.0, 2.0 / 16.0, 10.0 / 16.0,
@@ -87,7 +87,7 @@ float getDistanceToPoint(vec2 worldPoint, vec2 playerPos) {
 vec3 dither(vec3 color, float dist, vec2 pixCoord) {
     float maxDist = 800.0;
     float strength = clamp(dist / maxDist, 0.0, 1.0);
-    int levels = int(mix(256.0, 4.0, strength));
+    int levels = int(mix(128.0, 16.0, strength));
     if (levels >= 256) return color;
 
     int x = int(mod(pixCoord.x, 4.0));
@@ -186,8 +186,10 @@ void effect() {
                 }
             }
         }
-        finalColor = dither(finalColor, worldDist, vec2(vx, vy));
-        finalColor = quantize4(finalColor);
+        // vec3 finalColor = finalColor; //dither(wallColor, correctDist, vec2(vx, vy));
+        // finalColor = quantize4(finalColor);
+        // love_Canvases[1] = vec4((1. - correctDist / 1000.));
+        love_Canvases[1] = vec4((1. - worldDist / 1000.));
         love_Canvases[0] = vec4(finalColor, 1.0);
         return;
     }
@@ -208,7 +210,7 @@ void effect() {
     // --- НАСТРОЙКА: Подбери это значение экспериментально, меняя число.
     // Это число — котангенс половинного вертикального угла обзора.
     // Начни с 1.0 и увеличивай, если стена слишком низкая, или уменьшай, если слишком высокая.
-    const float OPENGL_PROJECTION_FACTOR = 1.; // <-- ЭКСПЕРИМЕНТАЛЬНЫЙ КОЭФФИЦИЕНТ
+    const float OPENGL_PROJECTION_FACTOR = 1.1; // <-- ЭКСПЕРИМЕНТАЛЬНЫЙ КОЭФФИЦИЕНТ
 
     // --- РАСЧЁТ ВЫСОТЫ СТЕНЫ ПО СТАНДАРТУ OPENGL ---
     // WALL_HEIGHT_IN_WORLD_UNITS — это высота стены в вашем мире. У вас она равна u_gridSize (64).
@@ -216,7 +218,7 @@ void effect() {
     // ... ваш старый код до этого места
     //float tan_half_vert = tan(VERTICAL_FOV_RAD / 2.0);
     float lineHeight = (VIRTUAL_H * u_gridSize) / (correctDist * tan_half_vert) * WALL_HEIGHT_SCALE; //(VIRTUAL_H * u_gridSize) / (correctDist * tan_half_vert);
-    float lineOffset = (VIRTUAL_H - lineHeight) * 0.5;
+    float lineOffset = (VIRTUAL_H - lineHeight) * 0.5; //0.5
 
     if (y < lineOffset || y > lineOffset + lineHeight) {
         vec3 finalColor;
@@ -246,8 +248,9 @@ void effect() {
                 }
             }
         }
-        finalColor = dither(finalColor, worldDist, vec2(vx, vy));
-        finalColor = quantize4(finalColor);
+        //vec3 finalColor = finalColor; //dither(wallColor, correctDist, vec2(vx, vy));
+        // finalColor = quantize4(finalColor);
+        love_Canvases[1] = vec4((1. - worldDist / 1000.));
         love_Canvases[0] = vec4(finalColor, 1.0);
         return;
     }
@@ -269,8 +272,8 @@ void effect() {
     wallShade = 1.;
     float textureY = (y - lineOffset) / lineHeight; //* (1.0 / WALL_HEIGHT_SCALE); // (y - lineOffset) / lineHeight;
     vec3 wallColor = sampleAtlas(wallID, textureX, textureY).rgb * wallShade;
-    vec3 finalColor = dither(wallColor, correctDist, vec2(vx, vy));
-    finalColor = quantize4(finalColor);
+    vec3 finalColor = wallColor; //dither(wallColor, correctDist, vec2(vx, vy));
+    // finalColor = quantize4(finalColor);
 
     //float lineCorrection2 = radians(u_playerRot) - rayAngleRad;
     //float distY = (y < VIRTUAL_H * 0.5) ? (VIRTUAL_H * 0.5 - y) : (y - VIRTUAL_H * 0.5);

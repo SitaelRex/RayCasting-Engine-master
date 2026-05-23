@@ -12,13 +12,13 @@
 -- Extends UniformList to provide automatic uniform management and light source handling.
 -- @classmod Environment
 
-local modules = (...):match('(.*%menori.modules.)')
+local modules = (...):match("(.*%menori.modules.)")
 
-local utils       = require (modules .. 'libs.utils')
-local UniformList = require (modules .. 'core3d.uniform_list')
-local ml          = require (modules .. 'ml')
+local utils = require(modules .. "libs.utils")
+local UniformList = require(modules .. "core3d.uniform_list")
+local ml = require(modules .. "ml")
 
-local Environment = UniformList:extend('Environment')
+local Environment = UniformList:extend("Environment")
 
 local temp_projection_m = ml.mat4()
 local temp_int_view_m = ml.mat4()
@@ -62,9 +62,14 @@ function Environment:send_uniforms_to(shader)
 	if love._version_major <= 11 and render_to_canvas then
 		temp_projection_m[6] = -temp_projection_m[6]
 	end
+	--print("!!!!!!!!\n\n\n\n", shader)
+	--if shader:hasUniform("m_inv_view") then
+	shader:send("m_view", "column", camera.m_view.data)
+	--end
 
-	shader:send("m_view", 'column', camera.m_view.data)
-	shader:send("m_projection", 'column', temp_projection_m.data)
+	--if shader:hasUniform("m_projection") then
+	shader:send("m_projection", "column", temp_projection_m.data)
+	--end
 
 	if shader:hasUniform("m_inv_view") then
 		temp_int_view_m:copy(camera.m_view)
@@ -82,10 +87,10 @@ end
 -- @tparam love.Shader shader LOVE Shader object to apply and configure
 function Environment:apply_shader(shader)
 	--if self._shader_object_cache ~= shader then
-		love.graphics.setShader(shader)
+	love.graphics.setShader(shader)
 
-		self:send_uniforms_to(shader)
-		self._shader_object_cache = shader
+	self:send_uniforms_to(shader)
+	self._shader_object_cache = shader
 	--end
 end
 
@@ -98,7 +103,7 @@ end
 -- @tparam love.Shader shader LOVE Shader object to send light uniforms to
 function Environment:send_light_sources_to(shader)
 	for k, v in pairs(self.lights) do
-		utils.noexcept_send_uniform(shader, k .. '_count', #v)
+		utils.noexcept_send_uniform(shader, k .. "_count", #v)
 		for i, light in ipairs(v) do
 			light:send_to(shader, k .. "[" .. (i - 1) .. "].")
 		end

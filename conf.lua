@@ -7,6 +7,7 @@ function love.conf(t)
 
 	--t.window.borderless = false
 	--t.window.resizable = false
+	t.window.depth = 8
 	t.window.vsync = 0
 	t.window.fullscreen = false --Change to make fullscreen
 	t.window.fullscreentype = "desktop" --Change for mobile builds

@@ -7,20 +7,20 @@
 ]]
 
 --- Base class for materials. A material describes the appearance of an object.
--- This class is inherited from UniformList and provides material 
+-- This class is inherited from UniformList and provides material
 -- properties and shader management functionality.
 -- @classmod Material
 -- @see UniformList
 
-local modules = (...):match('(.*%menori.modules.)')
+local modules = (...):match("(.*%menori.modules.)")
 
-local utils = require (modules .. 'libs.utils')
-local UniformList = require (modules .. 'core3d.uniform_list')
+local utils = require(modules .. "libs.utils")
+local UniformList = require(modules .. "core3d.uniform_list")
 
-local ShaderUtils = require (modules .. 'shaders.utils')
+local ShaderUtils = require(modules .. "shaders.utils")
 
-local Material = UniformList:extend('Material', {
-	clone = utils.copy
+local Material = UniformList:extend("Material", {
+	clone = utils.copy,
 })
 
 ----
@@ -34,7 +34,7 @@ local Material = UniformList:extend('Material', {
 -- @usage
 -- -- Create a basic material
 -- local material = menori.Material()
--- 
+--
 -- -- Create a named material with custom shader
 -- local material = menori.Material({
 --     name = "MyMaterial",
@@ -54,20 +54,20 @@ function Material:init(opt)
 	Material.super.init(self)
 	opt = opt or {}
 
-	self.name = opt.name or 'base_material'
+	self.name = opt.name or "base_material"
 	self.attributes = {}
 
 	self.depth_test = true
-	self.depth_func = 'less'
+	self.depth_func = "less"
 
 	self.wireframe = false
-	self.mesh_cull_mode = 'back'
+	self.mesh_cull_mode = "back"
 
-	self.alpha_mode = 'OPAQUE'
+	self.alpha_mode = "OPAQUE"
 	self.main_texture = nil
 
-	self.shader_vertcode = opt.shader_vertcode or ShaderUtils.cache['default_mesh_vert']
-	self.shader_fragcode = opt.shader_fragcode or ShaderUtils.cache['default_mesh_frag']
+	self.shader_vertcode = opt.shader_vertcode or ShaderUtils.cache["default_mesh_vert"]
+	self.shader_fragcode = opt.shader_fragcode or ShaderUtils.cache["default_mesh_frag"]
 	self.shader = opt.shader
 end
 
@@ -78,6 +78,10 @@ end
 function Material:set_shader(shader)
 	self.shader = shader
 	self._needs_update = false
+end
+
+function Material:get_shader()
+	return self.shader
 end
 
 --- Sets custom shader code for this material.
@@ -100,53 +104,53 @@ end
 -- Pre-configured material with white base color.
 -- @field default Material
 Material.default = Material("Default")
-Material.default:set('baseColor', {1, 1, 1, 1})
+Material.default:set("baseColor", { 1, 1, 1, 1 })
 return Material
 
---- 
+---
 -- Material name.
 -- @string[opt="base_material"] name
 
---- 
+---
 -- The shader object that is bound to the material.
 -- @tfield love.Shader shader
 
---- 
+---
 -- Depth test flag.
 -- @bool[opt=true] depth_test
 
---- 
+---
 -- Depth comparison function used for depth testing.
 -- Possible values: 'never', 'less', 'equal', 'lequal', 'greater', 'notequal', 'gequal', 'always'
 -- @string[opt="less"] depth_func
 
---- 
+---
 -- Sets whether wireframe lines will be used when drawing.
 -- @bool[opt=false] wireframe
 
---- 
+---
 -- Sets whether back-facing triangles in a Mesh are culled.
 -- Possible values: 'back', 'front', 'none'
 -- @string[opt="back"] mesh_cull_mode
 
---- 
+---
 -- Alpha blending mode for transparency.
 -- Possible values: 'OPAQUE', 'MASK', 'BLEND'
 -- @string[opt="OPAQUE"] alpha_mode
 
---- 
+---
 -- The main texture to be used with mesh:setTexture().
 -- Corresponds to uniform Image MainTex in shader.
 -- @tfield love.Texture main_texture
 
---- 
+---
 -- Vertex shader source code.
 -- @string shader_vertcode
 
---- 
+---
 -- Fragment shader source code.
 -- @string shader_fragcode
 
---- 
+---
 -- Material attributes table.
 -- @tfield table attributes

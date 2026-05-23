@@ -5,7 +5,20 @@ local vec3 = ml.vec3
 local quat = ml.quat
 local mat4 = ml.mat4
 
+local a = {}
+
 local menoriLoad = function()
+	local depth_shader = love.graphics.newShader("model_depth.glsl")
+	depth_frag = menori.utils.shader_preprocess(love.filesystem.read("model_depth.glsl"))
+
+	local WallsDepth = menori.UniformList:extend("WallsDepth")
+	function WallsDepth:init(tex)
+		WallsDepth.super.init(self)
+		self:set("tex", tex)
+	end
+
+	-- Создаём кастомный материал
+
 	local _, _, w, h = menori.app:get_viewport()
 
 	local w, h = 640 / 2, 480 / 2
@@ -14,8 +27,10 @@ local menoriLoad = function()
 	local fov_vertical_rad = 2 * math.atan(math.tan(fov_horizontal_rad / 2) / aspect)
 	local fov_vertical_deg = fov_vertical_rad * 180 / math.pi --fov_vertical_rad * 180 / math.pi
 
-	camera = menori.PerspectiveCamera(fov_vertical_deg, aspect, 0.5, 1024)
+	camera = menori.PerspectiveCamera(fov_vertical_deg, aspect, 0.065, 10000)
 	environment = menori.Environment(camera)
+
+	print(environment.uniform_list)
 
 	root_node = menori.Node()
 
@@ -27,13 +42,56 @@ local menoriLoad = function()
 
 		scene:traverse(function(node)
 			if node.mesh then
-				node.material:set("baseColor", { 0.85, 0.95, 1.0, 1 })
+				node.material.name = "a"
+				node.material:set_shader_code(nil, depth_frag)
+				node:update_shader()
+				--node.material:set("baseColor", { 0.85, 0.95, 1.0, 1.0 })
+				a.shader = node.material:get_shader()
+				--node.material.shader_fragcode = nil --love.filesystem.read("model_depth.glsl")
 			end
 		end)
 	end)
 
 	root_node:attach(scenes[1])
-	scenes[1].position = vec3(32, 1, 57.3)
+	scenes[1].position = vec3(19, 0.0, 12)
+
+	local scenes = menori.NodeTreeBuilder.create(gltf, function(scene, builder)
+		animations = menori.glTFAnimations(builder.animations)
+		animations:set_action(1)
+
+		scene:traverse(function(node)
+			if node.mesh then
+				node.material.name = "a"
+				node.material:set_shader_code(nil, depth_frag)
+				node:update_shader()
+				--node.material:set("baseColor", { 0.85, 0.95, 1.0, 1.0 })
+				a.shader = node.material:get_shader()
+				--node.material.shader_fragcode = nil --love.filesystem.read("model_depth.glsl")
+			end
+		end)
+	end)
+
+	root_node:attach(scenes[1])
+	scenes[1].position = vec3(20.2, 0.0, 17.3)
+
+	local scenes = menori.NodeTreeBuilder.create(gltf, function(scene, builder)
+		animations = menori.glTFAnimations(builder.animations)
+		animations:set_action(1)
+
+		scene:traverse(function(node)
+			if node.mesh then
+				node.material.name = "a"
+				node.material:set_shader_code(nil, depth_frag)
+				node:update_shader()
+				--node.material:set("baseColor", { 0.85, 0.95, 1.0, 1.0 })
+				a.shader = node.material:get_shader()
+				--node.material.shader_fragcode = nil --love.filesystem.read("model_depth.glsl")
+			end
+		end)
+	end)
+
+	root_node:attach(scenes[1])
+	scenes[1].position = vec3(17.2, 0.0, 17.3)
 end
 
 menoriLoad()
@@ -67,8 +125,8 @@ local lk = love.keyboard
 
 -- Параметры игрока
 player = {
-	x = 1900,
-	y = 3700,
+	x = 16 * 64,
+	y = 18 * 64,
 	rot = 0,
 	turnSpeed = 150,
 	speed = 360,
@@ -146,12 +204,15 @@ shader:send("u_gridSize", gridSize)
 shader:send("u_texSize", textureSize)
 shader:send("u_atlasSize", { atlasW, atlasH })
 local palette = {
-	{ 0, 0, 0 },
-	{ 0.33, 0.33, 0.33 },
-	{ 0.66, 0.66, 0.66 },
-	{ 1, 1, 1 },
+	{ 0.05, 0.02, 0.15 }, -- глубокий индиго / тёмная ночь
+	{ 0.35, 0.10, 0.55 }, -- фиолетово-пурпурный (мистик)
+	{ 0.95, 0.45, 0.65 }, -- неоново-розовый (ретро-вейв)
+	{ 1.00, 0.92, 0.88 }, -- тёплый белый с лёгким персиком
 }
-shader:send(
+
+local postProcess_shader = love.graphics.newShader("postprocess.glsl")
+
+postProcess_shader:send(
 	"u_palette",
 	palette[1],
 	palette[2],
@@ -343,21 +404,28 @@ local function drawMap()
 	lg.line(px, py, px + dx, py + dy)
 end
 
-love.window.setMode(1280, 720, { depth = 24 })
+love.window.setMode(1280 * 1.5, 720 * 1.5, { depth = 24 })
 
 whiteTex = love.graphics.newImage(love.image.newImageData(1, 1))
 mainTex = love.graphics.newCanvas(640 / 2, 480 / 2)
-depthTex = love.graphics.newCanvas(640 / 2, 480 / 2)
+depthTex = love.graphics.newCanvas(640 / 2, 480 / 2, { readable = true })
 mainTex:setFilter("nearest", "nearest")
 whiteTex:setFilter("nearest", "nearest")
 depthTex:setFilter("nearest", "nearest")
 
 menoriCanvas = love.graphics.newCanvas(640 / 2, 480 / 2)
+menoriDepth = love.graphics.newCanvas(640 / 2, 480 / 2)
 menoriCanvas:setFilter("nearest", "nearest")
+menoriDepth:setFilter("nearest", "nearest")
+
+combinedCanvas = love.graphics.newCanvas(640 / 2, 480 / 2)
+combinedCanvas:setFilter("nearest", "nearest")
 -- Белый цвет по умолчанию, но для уверенности:
 --whiteTex:getData():setPixel(0,0, 1,1,1,1)
 
 setup = { mainTex, depthTex }
+
+local combine_shader = love.graphics.newShader("combine.glsl")
 
 function love.draw()
 	love.graphics.setDefaultFilter("nearest", "nearest")
@@ -381,26 +449,55 @@ function love.draw()
 	love.graphics.setShader()
 	love.graphics.setCanvas()
 
-	love.graphics.scale(4, 4)
+	--love.graphics.scale(2, 2)
 
-	love.graphics.setDepthMode("always", false) -- Не пишем в глубину, всегда рисуем
-
+	--love.graphics.setDepthMode("always", false) -- Не пишем в глубину, всегда рисуем
+	--love.graphics.setDepthMode("lequal", true)
 	love.graphics.draw(mainTex, 0, 0)
 	love.graphics.draw(depthTex, 640 / 2, 0)
 
+	--print(a.shader)
+	--depth_frag:send("u_depthTex", depthTex)
 	-- love.graphics.clear(0.3, 0.25, 0.2)
-	love.graphics.setCanvas({ menoriCanvas, depth = true })
+	love.graphics.setCanvas({ menoriCanvas, menoriDepth, depth = true })
 
 	love.graphics.clear(0, 0, 0, 0)
+	--a.shader:send("u_depthTex", depthTex)
 	scene:render_nodes(root_node, environment, {
 		node_sort_comp = menori.Scene.alpha_mode_comp,
 	})
 
 	love.graphics.setCanvas()
 
-	love.graphics.draw(menoriCanvas, 0, 0)
-	love.graphics.draw(menoriCanvas, 640 / 2, 0)
+	--love.graphics.draw(depthTex, 0, 0)
+
+	--love.graphics.draw(menoriCanvas, 0, 0)
+	love.graphics.draw(menoriDepth, 640 / 2, 0)
 	love.graphics.draw(menoriCanvas, 640, 0)
+
+	love.graphics.setCanvas({ combinedCanvas })
+
+	--love.graphics.clear(0, 0, 0, 1, 1, 0)
+	--love.graphics.clear(0, 0, 0, 0,1,0)
+	love.graphics.clear(0, 0, 0, 0)
+	love.graphics.setShader(combine_shader)
+	combine_shader:send("u_depthWalls", depthTex)
+	combine_shader:send("u_depthMenori", menoriDepth)
+	combine_shader:send("u_walls", mainTex)
+	combine_shader:send("u_menori", menoriCanvas)
+	love.graphics.draw(whiteTex, 0, 0, 0, 320, 240)
+	--love.graphics.rectangle("fill", 0, 0, love.graphics.getWidth(), love.graphics.getHeight())
+	love.graphics.setShader()
+	love.graphics.setCanvas()
+
+	love.graphics.draw(combinedCanvas, 640 + 320, 0)
+
+	postProcess_shader:send("u_depthWalls", depthTex)
+	postProcess_shader:send("u_depthMenori", menoriDepth)
+	love.graphics.setShader(postProcess_shader)
+
+	love.graphics.draw(combinedCanvas, 0, 240, 0, 3, 3)
+	love.graphics.setShader()
 
 	-- Карта поверх, если включена
 	if showMap then
